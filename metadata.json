@@ -1,0 +1,26 @@
+{
+  "name": "logos_tower",
+  "display_name": "Logos Tower",
+  "version": "2.0.0",
+  "type": "ui_qml",
+  "category": "game",
+  "description": "Vertical jumper with the Logos λ. Seeded climbs on gamekit; scores carry a recording every install replays before listing.",
+  "view": "qml/Main.qml",
+  "icon": "assets/icon.png",
+  "dependencies": [
+    "logos_tower_core"
+  ],
+  "nix": {
+    "packages": {
+      "build": [],
+      "runtime": []
+    },
+    "external_libraries": [],
+    "cmake": {
+      "find_packages": [],
+      "extra_sources": [],
+      "extra_include_dirs": [],
+      "extra_link_libraries": []
+    }
+  }
+}

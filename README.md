@@ -1,70 +1,58 @@
 # Logos Tower
 
-Vertical jumper (Icy Tower–style) with the Logos λ. Jump rising platforms for height. **Login** is a browser Ed25519 persona. The **public leaderboard** is signed scores relayed to **logos.dev** over Waku (with a local mirror).
+A vertical jumper (Icy Tower–style) for Logos Basecamp. Climb rising platforms as the Logos λ. Edge landings and combos beat the late tower; the floor rushes as you go higher.
 
-## Stack (Logos-first)
+## Install in Basecamp
 
-Mirrors the ForumerMobile / logos.dev patterns in this team’s workspace:
+1. Settings → Package Repositories → Add a repository.
+2. Paste this catalog URL:
 
-| Layer | Choice |
-| --- | --- |
-| App shell | Next.js (App Router) |
-| Identity | Ed25519 persona in `localStorage` (`@noble/curves`) |
-| Score integrity | BLAKE2b PoW + Ed25519 (`@noble/hashes`) |
-| Network | `@waku/sdk` light node + `@libp2p/tcp` to logos.dev store/light-push peers |
-| Content topic | `/logos-tower/1/scores/proto` on cluster `3` / shard `4` (`/waku/2/rs/3/4`) |
-
-Browsers cannot dial the TCP logos.dev peers, so this process is the relay (same split as ForumerMobile phone → laptop relay).
-
-## Run
-
-```bash
-npm install
-npm run dev
+```
+https://github.com/uNexpectedR/logos-tower/releases/download/index/logos-repo.json
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
+   (Same file also lives on `main` as [`logos-repo.json`](./logos-repo.json) if you prefer the raw GitHub link.)
 
-1. **Login** — create a persona (optional alias).
-2. **Play** — ← → / A D, Space to start; climb for height.
-3. **Board** — after a fall, the run is signed in-browser and `POST /api/scores` verifies, mirrors locally, and light-pushes to logos.dev when reachable.
+3. In Package Manager / Package Monitor → **Game** → install **Logos Tower** `2.0.0`. It pulls **`logos_tower_core`** with it.
+4. Open it from the sidebar / Apps Inspector.
+5. To update, refresh that repository and install the newest version. The paste link stays the same.
 
-```bash
-npm run build && npm start
-npm run lint
-```
-
-## API
-
-- `GET /api/scores` — public board (network + mirror)
-- `POST /api/scores` — `{ wire: "<base64 signed envelope>" }`
-- `GET /api/status` — logos.dev relay connectivity
-
-## Brand
-
-Muted slate-teal `#6A838B` + white λ (`public/logos-lambda.png`).
-
-## Basecamp install
-
-Native install for Logos Basecamp (desktop). Source: [uNexpectedR/logos-tower](https://github.com/uNexpectedR/logos-tower).
-
-1. Open **Basecamp → Settings → Package Repositories**.
-2. Add this catalog URL:
-
-   ```
-   https://github.com/uNexpectedR/logos-tower/releases/download/index/logos-repo.json
-   ```
-
-3. Open **Package Monitor** (or Package Manager) → **Social** → install **`logos_tower`**.
-4. Open **Logos Tower** from the Basecamp sidebar.
+The leaderboard lists a name and a height for everyone who plays. A saved score travels on Logos Delivery together with the recorded climb, and every install replays that climb before listing it, so a score can't be made up. A run that isn't seeded from public randomness (no internet) can be played but not saved. Storage is not required.
 
 | | |
 | --- | --- |
-| Package | `logos_tower` |
-| Version | `0.1.12` |
+| Packages | `logos_tower` (view) + `logos_tower_core` (rules) |
+| Version | `2.0.0` |
 | Platforms | `darwin-arm64`, `linux-amd64` |
-| Category | Social |
+| Category | Game |
 
-After login the chrome shows **Profile** (alias / fingerprint + log out). **Board** is the public logos.dev leaderboard (signed scores); use Refresh if the relay was briefly offline.
+## Controls
 
-Threat model and extra notes: [BASECAMP.md](./BASECAMP.md).
+- Left / Right (or A / D) — move
+- Space / Up / W — start (or restart after a fall)
+- R — finish the climb and keep the height; again for a new one
+- Click the tower if the keys do not respond
+
+Each landing asks your computer for a small proof of work (usually seconds). Height is the board score; landings still proving when you fall stay pending in the summary.
+
+## How it is built
+
+The game is on [gamekit](https://github.com/vpavlin/gamekit), the Logos game SDK — same shape as [Logos Ski](https://github.com/uNexpectedR/logos-ski).
+
+- `core/` — the rules (`src/tower.cpp`), the module, and `gk/` (vendored SDK)
+- `qml/` — the view: draws what the core sends, and steers
+- `verifier/` — the same rules as WebAssembly, so others can check a score
+
+`core/test/run.sh` runs the tests; it needs a gamekit checkout next to this repository (`GAMEKIT=…`).
+
+### Making it easier or harder
+
+The numbers that matter are named at the top of `core/src/tower.h`. After a change, raise `kRulesVersion` by one (old recordings stop replaying), run the tests, and rebuild the verifier (`verifier/build.sh`).
+
+## Run locally
+
+```bash
+nix run
+```
+
+That launches this module in the Logos Basecamp standalone app. Build packages with `nix build .#lgx-portable` in `core/` and at the repo root.

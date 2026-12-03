@@ -1,0 +1,38 @@
+{
+  "name": "logos_tower_core",
+  "display_name": "Logos Tower Core",
+  "icon": "icon.png",
+  "version": "2.0.0",
+  "type": "core",
+  "interface": "universal",
+  "category": "game",
+  "description": "Logos Tower's rules on gamekit: seeded climbs that replay, proof of work for every landing, and a leaderboard that replays each score before listing it",
+  "main": "logos_tower_core_plugin",
+  "dependencies": [],
+  "nix": {
+    "packages": {
+      "build": [
+        "libsodium",
+        "curl"
+      ],
+      "runtime": [
+        "libsodium",
+        "curl"
+      ]
+    },
+    "external_libraries": [],
+    "cmake": {
+      "find_packages": [],
+      "extra_sources": [],
+      "extra_include_dirs": [
+        "src",
+        "gk"
+      ],
+      "extra_link_libraries": []
+    }
+  },
+  "optional_dependencies": [
+    "delivery_module",
+    "rln_module"
+  ]
+}

@@ -1,0 +1,25 @@
+name: Release logos_tower_core
+
+# Builds portable LGX on darwin-arm64 + linux-amd64 for the gamekit core module.
+
+on:
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: "Force rebuild/replace an already-published same version."
+        type: boolean
+        default: false
+  push:
+    tags: ["logos_tower_core-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: logos-co/logos-modules-release-action/.github/workflows/release.yml@v1
+    with:
+      module_path: core
+      variants: "darwin-arm64,linux-amd64"
+      skip_if_published: ${{ github.event_name != 'workflow_dispatch' || !inputs.force_build }}
+      signing_mode: none
