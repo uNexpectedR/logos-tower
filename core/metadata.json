@@ -2,7 +2,7 @@
   "name": "logos_tower_core",
   "display_name": "Logos Tower Core",
   "icon": "icon.png",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "type": "core",
   "interface": "universal",
   "category": "game",

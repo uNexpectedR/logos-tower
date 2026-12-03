@@ -1,7 +1,7 @@
 {
   "name": "logos_tower",
   "display_name": "Logos Tower",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "type": "ui_qml",
   "category": "game",
   "description": "Vertical jumper with the Logos λ. Seeded climbs on gamekit; scores carry a recording every install replays before listing.",

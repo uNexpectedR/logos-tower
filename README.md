@@ -13,7 +13,7 @@ https://github.com/uNexpectedR/logos-tower/releases/download/index/logos-repo.js
 
    (Same file also lives on `main` as [`logos-repo.json`](./logos-repo.json) if you prefer the raw GitHub link.)
 
-3. In Package Manager / Package Monitor → **Game** → install **Logos Tower** `2.0.0`. It pulls **`logos_tower_core`** with it.
+3. In Package Manager / Package Monitor → **Game** → install **Logos Tower** `2.0.1`. It pulls **`logos_tower_core`** with it.
 4. Open it from the sidebar / Apps Inspector.
 5. To update, refresh that repository and install the newest version. The paste link stays the same.
 
@@ -22,7 +22,7 @@ The leaderboard lists a name and a height for everyone who plays. A saved score 
 | | |
 | --- | --- |
 | Packages | `logos_tower` (view) + `logos_tower_core` (rules) |
-| Version | `2.0.0` |
+| Version | `2.0.1` |
 | Platforms | `darwin-arm64`, `linux-amd64` |
 | Category | Game |
 
