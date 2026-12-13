@@ -140,8 +140,8 @@ Item {
 
     function overText() {
         if (!checked) return check.state === "done" ? "The climb doesn't check:\n" + (check.result ? check.result.reason : "?") : "checking the climb…"
-        var how = fr && fr.why === "stopped" ? "FINISHED" : fr && fr.why === "time" ? "TIME" : "FELL"
-        var out = how + "\nHEIGHT " + summary.score
+        var how = fr && fr.why === "stopped" ? "FINISHED" : fr && fr.why === "time" ? "TIME" : ""
+        var out = (how ? how + "\n" : "") + "HEIGHT " + summary.score
         if (summary.bestCombo > 0) out += "\nbest combo x" + summary.bestCombo
         if (summary.landings > 0) out += "\nλ landings proven " + summary.landings
         if (summary.pending > 0) out += "\n" + summary.pending + " still proving"
@@ -373,7 +373,7 @@ Item {
                 text: root.screen === "over" ? root.overText()
                     : root.screen === "starting" ? "a new tower…"
                     : root.message !== "" ? root.message
-                    : "Logos Tower\n\nStart easy — gaps and the floor ramp as you climb.\nEdge jumps beat the late tower."
+                    : "Logos Tower\n\nJump Higher than anyone else and climb up the leaderboard.\nJumping from the edge launches you higher"
             }
             Text {
                 visible: root.screen === "over" && root.claimLine() !== ""
