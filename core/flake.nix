@@ -7,8 +7,8 @@
     # Patched bundler: variant payloads include root assets/ so install hashes match.
     nix-bundle-lgx.url = "path:./packaging/nix-bundle-lgx";
     logos-module-builder.inputs.nix-bundle-lgx.follows = "nix-bundle-lgx";
-    # Loaded with the game when installed (optional: it still loads without them):
-    delivery_module.url = "github:logos-co/logos-delivery-module/v0.4.0-rc.4";
+    # Delivery 0.4 or newer (0.3 has the fleet's old keys). The leaderboard calls it by name.
+    delivery_module.url = "github:logos-co/logos-delivery-module/v0.4.0";
     rln_module.follows = "delivery_module/rln_module";
   };
 
