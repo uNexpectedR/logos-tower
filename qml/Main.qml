@@ -25,6 +25,7 @@ Item {
     property var scores: null
     property string posted: ""
     property string message: ""
+    property var claimSt: ({ state: "" })
     property bool nameLoaded: false
     property int localBest: 0
     readonly property bool activeNow: Qt.application.state === Qt.ApplicationActive && root.visible
@@ -32,6 +33,7 @@ Item {
     readonly property bool checked: screen === "over" && check.state === "done" && !!check.result && check.result.ok === true
     readonly property var summary: checked ? check.result.summary : null
     readonly property bool askName: checked && info && info.claimable && summary && summary.score > 0 && (posted === "" || posted === "posting")
+    readonly property bool checkedWin: checked && fr && fr.won === true
     readonly property var st: fr && fr.state ? fr.state : null
 
     function call(method, args, cb) {
@@ -51,7 +53,7 @@ Item {
         forceActiveFocus()
         held = { left: false, right: false }
         screen = "starting"
-        stopping = false; posted = ""; message = ""
+        stopping = false; posted = ""; message = ""; claimSt = { state: "" }
         call("newGame", ["{\"scored\":true}"], function (r) {
             if (!r.ok) { screen = "start"; message = r.error || "could not start"; return }
             info = r
@@ -96,6 +98,35 @@ Item {
                 refreshBoard()
             })
         })
+    }
+
+    function claimMembership() {
+        if (!info || !checkedWin) return
+        claimSt = { state: "asking" }
+        var id = info.gameId
+        call("claim", [id], function (r) {
+            if (!info || info.gameId !== id) return
+            claimSt = r && r.ok ? r : { state: "failed", message: (r && r.error) || "no answer" }
+        })
+    }
+
+    function claimLine() {
+        if (!checked) return ""
+        if (!info || !info.claimable)
+            return checkedWin ? "This was a practice game: it isn't seeded from a public beacon, so it can't be claimed or posted." : ""
+        var s = claimSt && claimSt.state ? claimSt.state : ""
+        if (s === "asking") return "Asking the gifter: it replays your game and checks its proofs, then registers a membership on the LEZ testnet. This takes a minute or two."
+        if (s === "pending") return "Registered: waiting for the chain to confirm it."
+        if (s === "active") return "Your membership is active. Restart Basecamp to start using it: a running Logos Delivery node can't switch it on."
+        if (s === "failed") return "The claim didn't go through: " + (claimSt.message || "?")
+        return "A win can claim an RLN membership: the right to send on Logos Delivery, free, paid for by the game's gifter."
+    }
+
+    function claimButtonText() {
+        var s = claimSt && claimSt.state ? claimSt.state : ""
+        if (s === "active") return "Membership active"
+        if (s === "asking" || s === "pending") return "Claiming…"
+        return "Claim RLN membership"
     }
 
     function boardText() {
@@ -158,6 +189,17 @@ Item {
         onTriggered: root.refreshBoard()
     }
     onAskNameChanged: if (askName) Qt.callLater(function () { if (askName) { nameField.forceActiveFocus(); nameField.selectAll() } })
+    Timer {
+        interval: 3000; repeat: true
+        running: root.activeNow && !!root.info && (root.claimSt.state === "asking" || root.claimSt.state === "pending")
+        onTriggered: {
+            var id = root.info.gameId
+            root.call("claimStatus", [id], function (r) {
+                if (!root.info || root.info.gameId !== id) return
+                if (r && r.ok && r.state) root.claimSt = r
+            })
+        }
+    }
 
     Rectangle { anchors.fill: parent; color: "#5f7881" }
 
@@ -205,6 +247,15 @@ Item {
                 } else if (p.kind === "crumb") {
                     ctx.fillStyle = "rgba(90,70,40,0.35)"
                     ctx.fillRect(p.x + 3, p.y + 4, Math.max(4, p.w - 6), 2)
+                }
+                if (p.mark) {
+                    ctx.fillStyle = "#6A838B"
+                    ctx.fillRect(p.x, p.y + ph - 3, p.w, 3)
+                    ctx.fillStyle = "#1c2a2f"
+                    ctx.font = "bold 15px sans-serif"
+                    ctx.textAlign = "center"
+                    ctx.textBaseline = "middle"
+                    ctx.fillText(String(p.floor), p.x + p.w / 2, p.y + ph / 2 - 1)
                 }
             }
         }
@@ -296,41 +347,92 @@ Item {
     }
 
     Rectangle {
+        id: card
         visible: root.screen !== "play" && !root.askName
         anchors.centerIn: parent
-        width: Math.min(420, parent.width - 48)
-        height: cardText.implicitHeight + 72
-        color: "#1c2a2fdd"
+        width: Math.min(440, parent.width - 48)
+        height: cardCol.implicitHeight + 40
+        color: "#4a6169"
         radius: 8
         z: 3
-        Text {
-            id: cardText
-            anchors.top: parent.top; anchors.topMargin: 20
-            anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 24
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            color: "white"
-            font.pixelSize: 18; font.bold: true
-            text: root.screen === "over" ? root.overText()
-                : root.screen === "starting" ? "a new tower…"
-                : root.message !== "" ? root.message
-                : "Logos Tower\n\nStart easy — gaps and the floor ramp as you climb.\nEdge jumps beat the late tower."
-        }
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 16
-            width: 112; height: 36; radius: 18; color: "white"
-            visible: root.screen === "start" || (root.screen === "over" && root.checked)
+        Column {
+            id: cardCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 22
+            spacing: 14
             Text {
-                anchors.centerIn: parent
-                text: root.screen === "start" ? "Play" : "Again"
-                color: "#4F6670"; font.bold: true; font.pixelSize: 15
+                id: cardText
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                color: "#f7fafb"
+                font.pixelSize: 18; font.bold: true
+                text: root.screen === "over" ? root.overText()
+                    : root.screen === "starting" ? "a new tower…"
+                    : root.message !== "" ? root.message
+                    : "Logos Tower\n\nStart easy — gaps and the floor ramp as you climb.\nEdge jumps beat the late tower."
             }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.start()
+            Text {
+                visible: root.screen === "over" && root.claimLine() !== ""
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                color: "#f7fafb"
+                font.pixelSize: 14
+                text: root.claimLine()
+            }
+            Item {
+                width: parent.width
+                height: buttonRow.height
+                Row {
+                    id: buttonRow
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: claimBtn.visible && againBtn.visible ? 10 : 0
+                    Rectangle {
+                        id: claimBtn
+                        width: visible ? claimLabel.implicitWidth + 28 : 0
+                        height: visible ? 36 : 0
+                        radius: 18
+                        color: "#f7fafb"
+                        visible: root.screen === "over" && root.checkedWin && root.info && root.info.claimable
+                        Text {
+                            id: claimLabel
+                            anchors.centerIn: parent
+                            text: root.claimButtonText()
+                            color: "#1c2a2f"
+                            font.bold: true
+                            font.pixelSize: 14
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !root.claimSt.state || root.claimSt.state === "" || root.claimSt.state === "failed"
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.claimMembership()
+                        }
+                    }
+                    Rectangle {
+                        id: againBtn
+                        width: visible ? 112 : 0
+                        height: visible ? 36 : 0
+                        radius: 18
+                        color: "#f7fafb"
+                        visible: root.screen === "start" || (root.screen === "over" && root.checked)
+                        Text {
+                            anchors.centerIn: parent
+                            text: root.screen === "start" ? "Play" : "Again"
+                            color: "#1c2a2f"; font.bold: true; font.pixelSize: 15
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.start()
+                        }
+                    }
+                }
             }
         }
     }
@@ -338,7 +440,8 @@ Item {
     Rectangle {
         visible: root.askName
         anchors.centerIn: parent
-        width: 360; height: 220
+        width: 360
+        height: root.checkedWin ? 318 : 220
         color: "#f7fafb"
         border.color: "#1c2a2f"; border.width: 2
         z: 4
@@ -360,6 +463,44 @@ Item {
                 color: "#1c2a2f"; font.pixelSize: 16
                 maximumLength: 24; selectByMouse: true; clip: true
                 onAccepted: root.post()
+            }
+        }
+        Text {
+            visible: root.checkedWin
+            anchors.top: nameTitle.bottom
+            anchors.topMargin: 118
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 24
+            anchors.rightMargin: 24
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            color: "#1c2a2f"
+            font.pixelSize: 13
+            text: root.claimLine()
+        }
+        Rectangle {
+            visible: root.checkedWin && root.info && root.info.claimable
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 52
+            width: nameClaimLabel.implicitWidth + 28
+            height: 32
+            radius: 16
+            color: "#6A838B"
+            Text {
+                id: nameClaimLabel
+                anchors.centerIn: parent
+                text: root.claimButtonText()
+                color: "#f7fafb"
+                font.bold: true
+                font.pixelSize: 13
+            }
+            MouseArea {
+                anchors.fill: parent
+                enabled: !root.claimSt.state || root.claimSt.state === "" || root.claimSt.state === "failed"
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: root.claimMembership()
             }
         }
         Text {

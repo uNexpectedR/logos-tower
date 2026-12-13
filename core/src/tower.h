@@ -43,6 +43,16 @@ constexpr int64_t kHorizBudgetFrac = 78;
 constexpr int kLeft = 1, kRight = 2, kStop = 4;
 constexpr int kInputMax = 7;
 
+// Floors the tower marks, the way Icy Tower marks a floor as you pass it.
+// 10 and 50, then every 100 from 100 up. Reaching the first of these is a win
+// for the membership claim; the climb itself keeps going until you fall.
+constexpr int64_t kClaimFloor = 10;
+
+inline bool checkpointFloor(int64_t floor) {
+    if (floor == 10 || floor == 50) return true;
+    return floor >= 100 && floor % 100 == 0;
+}
+
 enum Kind : int { kNormal = 0, kNarrow = 1, kSpring = 2, kIce = 3, kCrumb = 4, kMoving = 5 };
 
 struct Params {
@@ -67,7 +77,7 @@ public:
     std::string step(int input, const std::vector<int64_t>& digests) override;
     int64_t tick() const override { return t_; }
     bool over() const override { return over_; }
-    bool won() const override { return won_; }
+    bool won() const override { return maxHeight >= kClaimFloor; }
     std::string why() const override { return why_; }
     int64_t chunks() const override { return chunks_; }
     const std::vector<gk::Queued>& queue() const override { return queue_; }
@@ -78,6 +88,7 @@ public:
     int64_t floors() const { return altitudePx() / (10 * kU); }
     int64_t score() const { return floors(); }  // board score
     int64_t pending() const { return (int64_t)queue_.size(); }  // landings still proving
+    int64_t platformFloor(const Platform& plat) const;
 
     Params p;
     gk::Rng rng;
@@ -93,7 +104,7 @@ public:
 
 private:
     int64_t t_ = 0, chunks_ = 0;
-    bool over_ = false, won_ = false;
+    bool over_ = false;
     std::string why_;
     std::vector<gk::Queued> queue_;
 

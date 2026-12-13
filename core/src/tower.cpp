@@ -307,6 +307,12 @@ void Game::flashShout(int code) {
     shoutFrames = 48;
 }
 
+int64_t Game::platformFloor(const Platform& plat) const {
+    const int64_t alt = -cam + (startPy - plat.y + kPlayerSize);
+    if (alt <= 0) return 0;
+    return alt / (10 * kU);
+}
+
 void Game::end(const std::string& w) {
     over_ = true;
     why_ = w;

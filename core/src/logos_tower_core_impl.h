@@ -29,6 +29,16 @@ public:
     std::string nickname();
     std::string setNickname(const std::string& name);
 
+    // The gifter calls these. produce_auth signs this climb's claim; verify_auth checks one.
+    std::string produce_auth(const std::string& requestJson);
+    std::string verify_auth(const std::string& requestJson);
+
+    // Claim an RLN membership with this checked win, the same methods as the other gamekit games.
+    // -> {"ok", "state": "asking" | "pending" | "active" | "failed", "message"?}
+    std::string claim(const std::string& gameId);
+    // -> {"ok", "available", "state", "message"?, "membership"?}
+    std::string claimStatus(const std::string& gameId);
+
 private:
     LogosTowerCorePrivate* d;
 };

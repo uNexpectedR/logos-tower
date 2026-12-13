@@ -28,10 +28,11 @@ static const char* shoutName(int code) {
     }
 }
 
-std::unique_ptr<gk::Host> makeHost(std::function<std::string()> dataDir, std::function<std::unique_ptr<gk::ScoreTransport>()> transport) {
+std::unique_ptr<gk::Host> makeHost(std::function<std::string()> dataDir, std::function<std::unique_ptr<gk::ScoreTransport>()> transport, std::function<std::unique_ptr<gk::Claimer>()> claimer) {
     gk::HostConfig c;
     c.dataDir = std::move(dataDir);
     c.scoreTransport = std::move(transport);
+    c.claimer = std::move(claimer);
     c.spec = spec();
     c.envPrefix = "TOWER";
     c.defaultParams = Params().toJson();
@@ -52,9 +53,11 @@ std::unique_ptr<gk::Host> makeHost(std::function<std::string()> dataDir, std::fu
         json plats = json::array();
         for (const Platform& p : g.platforms) {
             if (!p.alive) continue;
+            const int64_t floor = g.platformFloor(p);
             plats.push_back({
                 {"x", px(p.x)}, {"y", px(p.y)}, {"w", px(p.w)},
-                {"kind", kindName(p.kind)}, {"alive", true}
+                {"kind", kindName(p.kind)}, {"alive", true},
+                {"floor", floor}, {"mark", checkpointFloor(floor)}
             });
         }
         const char* phase = g.over() ? "over" : (g.playing ? "playing" : "ready");

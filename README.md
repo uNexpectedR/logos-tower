@@ -13,7 +13,7 @@ https://github.com/uNexpectedR/logos-tower/releases/download/index/logos-repo.js
 
    (Same file also lives on `main` as [`logos-repo.json`](./logos-repo.json) if you prefer the raw GitHub link.)
 
-3. In Package Manager / Package Monitor → **Game** → install **Logos Tower** `2.0.2`. It pulls **`logos_tower_core`** with it.
+3. In Package Manager / Package Monitor → **Game** → install **Logos Tower** `2.0.3`. It pulls **`logos_tower_core`** with it.
 4. Open it from the sidebar / Apps Inspector.
 5. To update, refresh that repository and install the newest version. The paste link stays the same.
 
@@ -22,7 +22,7 @@ The leaderboard lists a name and a height for everyone who plays. A saved score 
 | | |
 | --- | --- |
 | Packages | `logos_tower` (view) + `logos_tower_core` (rules) |
-| Version | `2.0.2` |
+| Version | `2.0.3` |
 | Platforms | `darwin-arm64`, `linux-amd64` |
 | Category | Game |
 
@@ -34,6 +34,8 @@ The leaderboard lists a name and a height for everyone who plays. A saved score 
 - Click the tower if the keys do not respond
 
 Each landing asks your computer for a small proof of work (usually seconds). Height is the board score; landings still proving when you fall stay pending in the summary.
+
+Floors 10 and 50, then every 100th floor, are marked on the platform. Reaching floor 10 is a win for an RLN membership: after the climb checks out, **Claim RLN membership** asks the gifter, the same way the other gamekit games do. The climb keeps going until you fall.
 
 ## How it is built
 
