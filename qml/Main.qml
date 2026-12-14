@@ -19,6 +19,7 @@ Item {
     property var fr: null
     property var held: ({ left: false, right: false })
     property bool stopping: false
+    property bool endless: true
     property int inFlight: 0
     property int seq: 0
     property int drawn: 0
@@ -32,7 +33,7 @@ Item {
     readonly property var check: fr && fr.check ? fr.check : ({})
     readonly property bool checked: screen === "over" && check.state === "done" && !!check.result && check.result.ok === true
     readonly property var summary: checked ? check.result.summary : null
-    readonly property bool askName: checked && info && info.claimable && summary && summary.score > 0 && (posted === "" || posted === "posting")
+    readonly property bool askName: checked && info && info.scored && info.claimable && summary && summary.score > 0 && (posted === "" || posted === "posting")
     readonly property bool checkedWin: checked && fr && fr.won === true
     readonly property var st: fr && fr.state ? fr.state : null
 
@@ -48,15 +49,18 @@ Item {
         logos.callModuleAsync("logos_tower_core", method, args, deliver, 30000)
     }
 
-    function start() {
+    function start(board) {
         if (screen === "starting" || (screen === "over" && check.state !== "done")) return
+        var climb = board === undefined ? root.endless : !!board
         forceActiveFocus()
         held = { left: false, right: false }
+        endless = climb
         screen = "starting"
         stopping = false; posted = ""; message = ""; claimSt = { state: "" }
-        call("newGame", ["{\"scored\":true}"], function (r) {
+        call("newGame", [climb ? "{\"scored\":true}" : "{}"], function (r) {
             if (!r.ok) { screen = "start"; message = r.error || "could not start"; return }
             info = r
+            endless = !!r.scored
             fr = null
             screen = "play"
             forceActiveFocus()
@@ -106,19 +110,32 @@ Item {
         var id = info.gameId
         call("claim", [id], function (r) {
             if (!info || info.gameId !== id) return
-            claimSt = r && r.ok ? r : { state: "failed", message: (r && r.error) || "no answer" }
+            claimSt = r && r.ok ? r : { state: "failed", message: root.claimSentence(r && r.error) }
         })
     }
 
+    // One sentence. A refused claim sometimes comes back as JSON; that stays off the card.
+    function claimSentence(msg) {
+        if (msg == null || typeof msg === "object") return "The claim didn't go through."
+        var s = String(msg).replace(/^\s+|\s+$/g, "")
+        if (!s || s.charAt(0) === "{" || s.charAt(0) === "[" || s.indexOf("{") >= 0) return "The claim didn't go through."
+        var nl = s.indexOf("\n")
+        if (nl >= 0) s = s.slice(0, nl).replace(/\s+$/g, "")
+        var dot = s.indexOf(". ")
+        if (dot >= 0) s = s.slice(0, dot + 1)
+        if (s.charAt(s.length - 1) !== ".") s += "."
+        return s
+    }
+
     function claimLine() {
-        if (!checked) return ""
-        if (!info || !info.claimable)
+        if (!checked || !info || info.scored) return ""
+        if (!info.claimable)
             return checkedWin ? "This was a practice game: it isn't seeded from a public beacon, so it can't be claimed or posted." : ""
         var s = claimSt && claimSt.state ? claimSt.state : ""
         if (s === "asking") return "Asking the gifter: it replays your game and checks its proofs, then registers a membership on the LEZ testnet. This takes a minute or two."
         if (s === "pending") return "Registered: waiting for the chain to confirm it."
         if (s === "active") return "Your membership is active. Restart Basecamp to start using it: a running Logos Delivery node can't switch it on."
-        if (s === "failed") return "The claim didn't go through: " + (claimSt.message || "?")
+        if (s === "failed") return root.claimSentence(claimSt.message)
         return "A win can claim an RLN membership: the right to send on Logos Delivery, free, paid for by the game's gifter."
     }
 
@@ -140,8 +157,10 @@ Item {
 
     function overText() {
         if (!checked) return check.state === "done" ? "The climb doesn't check:\n" + (check.result ? check.result.reason : "?") : "checking the climb…"
-        var how = fr && fr.why === "stopped" ? "FINISHED" : fr && fr.why === "time" ? "TIME" : ""
-        var out = (how ? how + "\n" : "") + "HEIGHT " + summary.score
+        var how = fr && fr.why === "goal" ? "" : fr && fr.why === "stopped" ? "FINISHED" : fr && fr.why === "time" ? "TIME" : ""
+        var height = summary.score
+        if (typeof height !== "number" || height < 0) height = 0
+        var out = (how ? how + "\n" : "") + "HEIGHT " + height
         if (summary.bestCombo > 0) out += "\nbest combo x" + summary.bestCombo
         if (summary.landings > 0) out += "\nλ landings proven " + summary.landings
         if (summary.pending > 0) out += "\n" + summary.pending + " still proving"
@@ -167,7 +186,8 @@ Item {
         if (k === Qt.Key_Left || k === Qt.Key_A) held.left = down
         else if (k === Qt.Key_Right || k === Qt.Key_D) held.right = down
         else if (down && (k === Qt.Key_Space || k === Qt.Key_Up || k === Qt.Key_W)) {
-            if (screen === "start" || (screen === "over" && !askName)) start()
+            if (screen === "start") start(true)
+            else if (screen === "over" && !askName) start()
         } else if (down && k === Qt.Key_R) {
             if (screen === "play") stopping = true
             else if (!askName) start()
@@ -287,7 +307,7 @@ Item {
         anchors.topMargin: 12; anchors.leftMargin: 16; anchors.rightMargin: 16
         z: 1
         Text {
-            text: "HEIGHT " + (root.fr ? root.fr.score : 0)
+            text: "HEIGHT " + Math.max(0, root.fr && root.fr.score > 0 ? root.fr.score : 0)
             color: "white"; font.bold: true; font.pixelSize: 14
         }
         Item { width: 18; height: 1 }
@@ -341,7 +361,8 @@ Item {
         Text {
             anchors.centerIn: parent
             text: root.screen === "start" || root.screen === "starting" ? "Space or click to climb"
-                : "← → / A D    Space start    R finish / restart"
+                : root.endless ? "← → / A D    best height scores    R ends the climb"
+                : "← → / A D    landings " + (root.fr ? root.fr.landings : 0) + " / " + (root.info ? root.info.goal : "") + "    R gives up"
             color: "#dfe8eb"; font.pixelSize: 13
         }
     }
@@ -429,9 +450,22 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.start()
+                            onClicked: root.screen === "start" ? root.start(true) : root.start()
                         }
                     }
+                }
+            }
+            Text {
+                visible: root.screen === "start"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                color: "#f7fafb"
+                font.pixelSize: 14
+                text: "Play for a membership"
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.start(false)
                 }
             }
         }

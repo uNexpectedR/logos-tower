@@ -36,6 +36,7 @@ std::unique_ptr<gk::Host> makeHost(std::function<std::string()> dataDir, std::fu
     c.spec = spec();
     c.envPrefix = "TOWER";
     c.defaultParams = Params().toJson();
+    c.scoreParams = Params::endlessDefaults().toJson();
     c.input = [](const json& in) {
         if (!in.is_object() || in.empty()) return -1;
         int v = 0;

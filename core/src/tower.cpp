@@ -34,14 +34,37 @@ int64_t isin256(int64_t phase) {
     return -kSinQ[256 - phase];
 }
 
-json Params::toJson() const { return {{"maxTicks", maxTicks}}; }
+Params Params::endlessDefaults() {
+    Params p;
+    p.endless = true;
+    p.goalLandings = 0;
+    p.minTicks = 0;
+    p.maxTicks = 20 * 60 * kTickHz;
+    return p;
+}
+
+json Params::toJson() const {
+    return {{"endless", endless}, {"goalLandings", goalLandings}, {"minTicks", minTicks}, {"maxTicks", maxTicks}};
+}
 
 bool Params::fromJson(const json& j, Params& o) {
     if (!j.is_object()) return false;
-    if (!j.contains("maxTicks")) return true;
-    if (!j["maxTicks"].is_number_integer()) return false;
-    o.maxTicks = j["maxTicks"].get<int64_t>();
-    return o.maxTicks >= 1 && o.maxTicks <= 1000000;
+    if (j.contains("endless") && !j["endless"].is_boolean()) return false;
+    o.endless = j.value("endless", false);
+    auto get = [&](const char* k, int64_t& v, int64_t lo, int64_t hi) {
+        if (!j.contains(k)) return true;
+        if (!j[k].is_number_integer()) return false;
+        v = j[k].get<int64_t>();
+        return v >= lo && v <= hi;
+    };
+    if (o.endless) {
+        o.goalLandings = 0;
+        o.minTicks = 0;
+        o.maxTicks = 20 * 60 * kTickHz;
+    }
+    return get("goalLandings", o.goalLandings, 0, 64)
+        && get("minTicks", o.minTicks, 0, 1000000)
+        && get("maxTicks", o.maxTicks, 1, 1000000);
 }
 
 Game::Game(const std::string& seedHex, const Params& params) : p(params) {
@@ -285,6 +308,9 @@ void Game::followPlayerUp() {
 }
 
 int64_t Game::floorRiseSpeed() const {
+    // The membership game has already done its proofs: hold the floor until the
+    // clock, so the win is the landings plus the wait, not a late-tower fall.
+    if (!p.endless && p.goalLandings > 0 && chunks_ >= p.goalLandings) return 0;
     const int64_t d = difficultyFromHeight(maxHeight);  // 0..100
     const int64_t t = std::min<int64_t>(100, std::max<int64_t>(0, (runFrames - 60 * 10) * 100 / (60 * 100)));
     // Open ~0.20–0.35, mid ~1.3–2.0, late cap ~3.7 (in px/tick)
@@ -396,8 +422,10 @@ bool Game::tryLand() {
             if (p.kind == kSpring && !code) code = 1;
             flashShout(code);
 
-            // Each landing queues a PoW chunk (proves the climb was played).
-            queue_.push_back({t_, stateHash32()});
+            // Each landing queues a PoW chunk. A claim game stops at its goal, so the
+            // win carries exactly that many proofs.
+            if (this->p.endless || chunks_ + (int64_t)queue_.size() < this->p.goalLandings)
+                queue_.push_back({t_, stateHash32()});
             return true;
         }
     }
@@ -409,6 +437,8 @@ std::string Game::step(int inputIn, const std::vector<int64_t>& digests) {
     if (inputIn >= 0) input = inputIn;
 
     for (int64_t c : digests) {
+        if (!p.endless && c >= p.goalLandings)
+            return "proof of landing " + std::to_string(c) + " beyond the goal at tick " + std::to_string(t_);
         if (c != chunks_ || queue_.empty())
             return "proof of landing " + std::to_string(c) + " out of order at tick " + std::to_string(t_);
         queue_.erase(queue_.begin());
@@ -470,6 +500,10 @@ std::string Game::step(int inputIn, const std::vector<int64_t>& digests) {
 
     lastInput = input;
     t_++;
+    if (!over_ && !p.endless && p.goalLandings > 0 && chunks_ >= p.goalLandings && t_ >= p.minTicks) {
+        won_ = true;
+        end("goal");
+    }
     if (!over_ && t_ >= p.maxTicks) end("time");
     return "";
 }
@@ -501,14 +535,18 @@ gk::Spec spec() {
     s.make = [](const std::string& seedHex, const json& params, gk::Limits& lim, std::string& why) -> std::unique_ptr<gk::Game> {
         Params p;
         if (!Params::fromJson(params, p)) { why = "bad params"; return nullptr; }
-        lim.goalChunks = 0;
+        lim.goalChunks = p.endless ? 0 : p.goalLandings;
+        lim.minTicks = p.endless ? 0 : p.minTicks;
         lim.maxTicks = p.maxTicks;
         lim.tickHz = kTickHz;
         return std::make_unique<Game>(seedHex, p);
     };
-    s.score = [](const gk::Game& g, int64_t& out) {
-        if (!g.over()) return false;
-        out = static_cast<const Game&>(g).score();
+    // The board is the endless climb only: best height, however it ends. A claim game is a
+    // membership, not a score.
+    s.score = [](const gk::Game& gg, int64_t& out) {
+        const Game& g = static_cast<const Game&>(gg);
+        if (!g.p.endless || !g.over()) return false;
+        out = g.score();
         return true;
     };
     s.scoreUnit = "floors";

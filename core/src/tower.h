@@ -1,10 +1,9 @@
 #pragma once
-// Logos Tower's rules on gamekit: the Icy Tower–style climb from the QML GameCanvas, in integers,
-// so a recorded run replays to the same height on every machine and in the WebAssembly verifier.
+// Logos Tower's rules on gamekit: a vertical climb in integers, so a recorded run replays to the
+// same height on every machine and in the WebAssembly verifier.
 //
 // Units: a position is in 1/256 px (kU). Velocities are in the same units per tick. At 60 ticks a
-// second the original per-frame floats map almost 1:1 (gravity 0.60 px/tick → 154/256).
-// The tower is 720×900 for everyone; the view scales it.
+// second, gravity is 0.60 px/tick (154/256). The tower is 720×900 for everyone; the view scales it.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -13,7 +12,7 @@
 
 namespace tower {
 
-constexpr int kRulesVersion = 1;
+constexpr int kRulesVersion = 2;
 constexpr int kTickHz = 60;
 constexpr int64_t kU = 256;                 // one px, as a position
 constexpr int64_t kW = 720 * kU;
@@ -43,10 +42,9 @@ constexpr int64_t kHorizBudgetFrac = 78;
 constexpr int kLeft = 1, kRight = 2, kStop = 4;
 constexpr int kInputMax = 7;
 
-// Floors the tower marks, the way Icy Tower marks a floor as you pass it.
-// 10 and 50, then every 100 from 100 up. Reaching the first of these is a win
-// for the membership claim; the climb itself keeps going until you fall.
-constexpr int64_t kClaimFloor = 10;
+// Floors drawn on the tower as you pass them: 10 and 50, then every 100 from 100 up.
+// A membership is a separate game: a fixed number of proven landings, and it cannot end
+// before kClaimMinSeconds. The board is the endless climb; its score is the best height.
 
 inline bool checkpointFloor(int64_t floor) {
     if (floor == 10 || floor == 50) return true;
@@ -55,8 +53,17 @@ inline bool checkpointFloor(int64_t floor) {
 
 enum Kind : int { kNormal = 0, kNarrow = 1, kSpring = 2, kIce = 3, kCrumb = 4, kMoving = 5 };
 
+// A claim win: this many proven landings, and at least this long, then the game ends.
+// Twelve argon2 proofs plus two minutes is the same kind of cost as the other gamekit games.
+constexpr int64_t kClaimLandings = 12;
+constexpr int64_t kClaimMinSeconds = 120;
+
 struct Params {
-    int64_t maxTicks = 20 * 60 * kTickHz;
+    bool endless = false;   // the board: no landing goal, any ending can score
+    int64_t goalLandings = kClaimLandings;
+    int64_t minTicks = kClaimMinSeconds * kTickHz;
+    int64_t maxTicks = 10 * 60 * kTickHz;
+    static Params endlessDefaults();
     nlohmann::json toJson() const;
     static bool fromJson(const nlohmann::json& j, Params& out);
 };
@@ -67,7 +74,7 @@ struct Platform {
     int64_t baseX = 0;
     int64_t phase = 0;   // 0..255 of a turn (for movers)
     int64_t amp = 0;     // px units
-    int64_t speed = 0;   // phase steps per tick (≈ original * 256 / (2π) roughly as 0..255 scale)
+    int64_t speed = 0;   // phase steps per tick (0..255 scale)
     bool alive = true;
 };
 
@@ -77,7 +84,7 @@ public:
     std::string step(int input, const std::vector<int64_t>& digests) override;
     int64_t tick() const override { return t_; }
     bool over() const override { return over_; }
-    bool won() const override { return maxHeight >= kClaimFloor; }
+    bool won() const override { return won_; }
     std::string why() const override { return why_; }
     int64_t chunks() const override { return chunks_; }
     const std::vector<gk::Queued>& queue() const override { return queue_; }
@@ -86,7 +93,7 @@ public:
 
     int64_t altitudePx() const;          // climbed distance in kU
     int64_t floors() const { return altitudePx() / (10 * kU); }
-    int64_t score() const { return floors(); }  // board score
+    int64_t score() const { return maxHeight < 0 ? 0 : maxHeight; }  // best floors, never the fall
     int64_t pending() const { return (int64_t)queue_.size(); }  // landings still proving
     int64_t platformFloor(const Platform& plat) const;
 
@@ -104,7 +111,7 @@ public:
 
 private:
     int64_t t_ = 0, chunks_ = 0;
-    bool over_ = false;
+    bool over_ = false, won_ = false;
     std::string why_;
     std::vector<gk::Queued> queue_;
 

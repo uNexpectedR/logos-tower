@@ -1,6 +1,6 @@
 # Logos Tower
 
-A vertical jumper (Icy Tower–style) for Logos Basecamp. Climb rising platforms as the Logos λ. Edge landings and combos beat the late tower; the floor rushes as you go higher.
+A vertical jumper for Logos Basecamp. Climb rising platforms as the Logos λ. Edge landings and combos beat the late tower; the floor rushes as you go higher.
 
 ## Install in Basecamp
 
@@ -13,7 +13,7 @@ https://github.com/uNexpectedR/logos-tower/releases/download/index/logos-repo.js
 
    (Same file also lives on `main` as [`logos-repo.json`](./logos-repo.json) if you prefer the raw GitHub link.)
 
-3. In Package Manager / Package Monitor → **Game** → install **Logos Tower** `2.0.4`. It pulls **`logos_tower_core`** with it.
+3. In Package Manager / Package Monitor → **Game** → install **Logos Tower** `2.0.5`. It pulls **`logos_tower_core`** with it.
 4. Open it from the sidebar / Apps Inspector.
 5. To update, refresh that repository and install the newest version. The paste link stays the same.
 
@@ -22,20 +22,21 @@ The leaderboard lists a name and a height for everyone who plays. A saved score 
 | | |
 | --- | --- |
 | Packages | `logos_tower` (view) + `logos_tower_core` (rules) |
-| Version | `2.0.4` |
+| Version | `2.0.5` |
 | Platforms | `darwin-arm64`, `linux-amd64` |
 | Category | Game |
 
 ## Controls
 
 - Left / Right (or A / D) — move
-- Space / Up / W — start (or restart after a fall)
-- R — finish the climb and keep the height; again for a new one
+- Space / Up / W — climb for the leaderboard (or restart)
+- **Play for a membership** — a separate game: 12 proven landings. After they are proven the floor holds, and the game cannot end before two minutes. **Claim RLN membership** then asks the gifter, the same way the other gamekit games do
+- R — end the climb. The board keeps your best height, so you do not need R to bank it. In a membership game, R gives up
 - Click the tower if the keys do not respond
 
-Each landing asks your computer for a small proof of work (usually seconds). Height is the board score; landings still proving when you fall stay pending in the summary.
+Each landing asks your computer for a small proof of work. The leaderboard score is the best height you reached. Landings still proving when you fall stay pending in the summary.
 
-Floors 10 and 50, then every 100th floor, are marked on the platform. Reaching floor 10 is a win for an RLN membership: after the climb checks out, **Claim RLN membership** asks the gifter, the same way the other gamekit games do. The climb keeps going until you fall.
+Floors 10 and 50, then every 100th floor, are marked on the platform.
 
 ## How it is built
 
@@ -45,7 +46,14 @@ The game is on [gamekit](https://github.com/vpavlin/gamekit), the Logos game SDK
 - `qml/` — the view: draws what the core sends, and steers
 - `verifier/` — the same rules as WebAssembly, so others can check a score
 
-`core/test/run.sh` runs the tests; it needs a gamekit checkout next to this repository (`GAMEKIT=…`).
+Rules version 2 verifier:
+
+```
+sha256  9c0baee20c4266e1be444c6c99c3ed4e69719c40909bef18dd8cff3b7b4d37b2
+https://github.com/uNexpectedR/logos-tower/releases/download/logos_tower_core-v2.0.5/logos-tower-verifier.wasm
+```
+
+`core/test/run.sh` runs the tests; it needs a gamekit checkout next to this repository (`GAMEKIT=…`). `sdk/check-game.sh` is gamekit's full check: tests (including `WRITE_VECTORS`), the vendored SDK, and the native verifier against the wasm one.
 
 ### Making it easier or harder
 

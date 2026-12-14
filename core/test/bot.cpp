@@ -16,8 +16,10 @@ int bot(const gk::Game& gg) {
         for (int i = 0; i < 48 && !c.over(); i++) {
             if (!c.step(m, {}).empty()) break;
         }
-        int64_t v = c.score() * 100 + c.combo * 3 - (c.over() ? 0 : 0);
-        if (c.over() && c.why() == "fell") v -= 5;
+        // Current height, not the best: the best does not fall when you do, so it
+        // cannot tell the bot that a line ends in a fall.
+        int64_t v = c.floors() * 100 + c.combo * 3;
+        if (c.over() && c.why() == "fell") v -= 100000;
         // Prefer staying above the floor and toward center.
         v += (int64_t)((kH - c.py) / kU);
         v -= llabs((c.px + kPlayerSize / 2) - kW / 2) / kU;
