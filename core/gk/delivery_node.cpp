@@ -371,7 +371,14 @@ void DeliveryNode::Impl::check() {
     }
     json v; std::string e;
     // The same node? A Delivery that was restarted or updated has none of our subscriptions.
-    if (call("getNodeInfo", json::array({"MyPeerId"}), v, e, 10000) && v.is_string()) {
+    // Delivery 0.4.2 (logos-delivery master 7c44233) renamed the item MyPeerId to PeerId: ask by the name that works.
+    static std::atomic<int> peerIdName{0};
+    bool gotId = call("getNodeInfo", json::array({peerIdName ? "PeerId" : "MyPeerId"}), v, e, 10000) && v.is_string();
+    if (!gotId && e.find("Invalid node info id") != std::string::npos) {
+        peerIdName = !peerIdName;
+        gotId = call("getNodeInfo", json::array({peerIdName ? "PeerId" : "MyPeerId"}), v, e, 10000) && v.is_string();
+    }
+    if (gotId) {
         refused = 0;
         if (peerId.empty()) peerId = v.get<std::string>();
         else if (peerId != v.get<std::string>()) { say("Delivery runs another node now: joining it"); build(); return; }
