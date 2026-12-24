@@ -1,6 +1,7 @@
 name: Release logos_tower_core
 
-# Builds portable LGX on darwin-arm64 + linux-amd64 for the gamekit core module.
+# Builds portable LGX on darwin-arm64, linux-amd64 and linux-arm64 for the gamekit core module, and
+# attaches the WebAssembly verifier to the same release.
 
 on:
   workflow_dispatch:
@@ -20,6 +21,37 @@ jobs:
     uses: logos-co/logos-modules-release-action/.github/workflows/release.yml@v1
     with:
       module_path: core
-      variants: "darwin-arm64,linux-amd64"
+      variants: "darwin-arm64,linux-amd64,linux-arm64"
       skip_if_published: ${{ github.event_name != 'workflow_dispatch' || !inputs.force_build }}
       signing_mode: none
+
+  # Built on Linux: a verifier built on macOS has another sha256 (the C++ runtime embeds its build path).
+  verifier:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: vpavlin/gamekit
+          ref: dba21cc3f6f157fd11110b3f8c115f8ec2ad214f
+          path: gamekit
+      - uses: logos-co/setup-nix-cache-action@781f072122f4df6af0e33a7d355ebd20283e019e # v1.2.0
+      - name: Build the verifier and check its sha256 against the README
+        run: |
+          GAMEKIT="$PWD/gamekit" OUT="$PWD/out" verifier/build.sh
+          want=$(awk '$1 == "sha256" { print $2 }' README.md)
+          got=$(sha256sum out/logos-tower-verifier.wasm | cut -d' ' -f1)
+          if [ "$got" != "$want" ]; then
+            echo "::error::verifier sha256 is $got, README.md says $want"
+            exit 1
+          fi
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version core/metadata.json)
+          gh release upload "logos_tower_core-v$version" out/logos-tower-verifier.wasm --clobber --repo "$GITHUB_REPOSITORY"

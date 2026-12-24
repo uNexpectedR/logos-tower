@@ -23,7 +23,7 @@ The leaderboard lists a name and a height for everyone who plays. A saved score 
 | --- | --- |
 | Packages | `logos_tower` (view) + `logos_tower_core` (rules) |
 | Version | `2.0.7` |
-| Platforms | `darwin-arm64`, `linux-amd64` |
+| Platforms | `darwin-arm64`, `linux-amd64`, `linux-arm64` |
 | Category | Game |
 
 ## Controls
