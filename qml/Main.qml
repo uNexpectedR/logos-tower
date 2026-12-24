@@ -1,5 +1,6 @@
 // Logos Tower: the view. logos_tower_core (on gamekit) runs the climb; this draws and steers.
 import QtQuick 2.15
+import QtQuick.Window 2.15
 
 Item {
     id: root
@@ -29,13 +30,29 @@ Item {
     property var claimSt: ({ state: "" })
     property bool nameLoaded: false
     property int localBest: 0
-    readonly property bool activeNow: Qt.application.state === Qt.ApplicationActive && root.visible
+    property bool parked: false         // another Basecamp tab is in front, see onDesktop()
+    readonly property bool activeNow: Qt.application.state === Qt.ApplicationActive && root.visible && !root.parked
     readonly property var check: fr && fr.check ? fr.check : ({})
     readonly property bool checked: screen === "over" && check.state === "done" && !!check.result && check.result.ok === true
     readonly property var summary: checked ? check.result.summary : null
     readonly property bool askName: checked && info && info.scored && info.claimable && summary && summary.score > 0 && (posted === "" || posted === "posting")
     readonly property bool checkedWin: checked && fr && fr.won === true
+    // A membership won and not claimed yet: only a button may start another game, because a claim
+    // is signed by the game it was won in.
+    readonly property bool keepWin: checkedWin && !!info && info.claimable && !info.scored
+        && ["", "asking", "failed"].indexOf(claimSt && claimSt.state ? claimSt.state : "") >= 0
+    readonly property int reached: fr ? (fr.landings || 0) + (fr.pending || 0) : 0
     readonly property var st: fr && fr.state ? fr.state : null
+
+    // Basecamp doesn't tell a view that another tab is in front: the view stays visible and active,
+    // but is moved off the desktop. Without frames the core pauses the climb.
+    function onDesktop() {
+        var g = root.mapToGlobal(0, 0)
+        return g.x + root.width > Screen.virtualX && g.y + root.height > Screen.virtualY
+            && g.x < Screen.virtualX + Screen.desktopAvailableWidth && g.y < Screen.virtualY + Screen.desktopAvailableHeight
+    }
+    onActiveNowChanged: if (!activeNow) held = { left: false, right: false }   // a key let go elsewhere isn't seen
+    Timer { interval: 250; repeat: true; running: root.visible; onTriggered: root.parked = !root.onDesktop() }
 
     function call(method, args, cb) {
         function deliver(raw) {
@@ -132,8 +149,8 @@ Item {
         if (!info.claimable)
             return checkedWin ? "This was a practice game: it isn't seeded from a public beacon, so it can't be claimed or posted." : ""
         var s = claimSt && claimSt.state ? claimSt.state : ""
-        if (s === "asking") return "Asking the gifter: it replays your game and checks its proofs, then registers a membership on the LEZ testnet. This takes a minute or two."
-        if (s === "pending") return "Registered: waiting for the chain to confirm it."
+        if (s === "asking") return "Asking the gifter: it replays your game and checks its proofs, then registers a membership on the LEZ testnet. This takes a minute or two; a new game stops it."
+        if (s === "pending") return "Requested: waiting for the chain to confirm it."
         if (s === "active") return "Your membership is active. Restart Basecamp to start using it: a running Logos Delivery node can't switch it on."
         if (s === "failed") return root.claimSentence(claimSt.message)
         return "A win can claim an RLN membership: the right to send on Logos Delivery, free, paid for by the game's gifter."
@@ -155,19 +172,36 @@ Item {
         return e.length ? out : out + "\n—"
     }
 
+    // How a membership climb that wasn't won ended.
+    function lostText() {
+        var how = fr.why === "fell" ? "Fell after " : fr.why === "stopped" ? "Gave up after " : "Time ran out after "
+        return how + reached + " of " + (info ? info.goal : "?") + " landings"
+    }
+
+    // While the climb goes on: what is left of a membership game.
+    function climbLine() {
+        var goal = info ? info.goal : 0
+        if (!fr || !goal || reached < goal) return "landings " + reached + " / " + goal
+        if (fr.pending > 0) return "all " + goal + " landings made, the floor holds: proving " + fr.pending
+        var left = Math.max(0, Math.ceil(((info.params ? info.params.minTicks : 0) - (fr.tick || 0)) / (info.tickHz || 60)))
+        return "all " + goal + " landings proven, the floor holds: " + left + " s to go"
+    }
+
     function overText() {
+        if (check.state === "done" && check.result && check.result.reason === "not won") return lostText()
         if (!checked) return check.state === "done" ? "The climb doesn't check:\n" + (check.result ? check.result.reason : "?") : "checking the climb…"
         var how = fr && fr.why === "goal" ? "" : fr && fr.why === "stopped" ? "FINISHED" : fr && fr.why === "time" ? "TIME" : ""
         var height = summary.score
         if (typeof height !== "number" || height < 0) height = 0
         var out = (how ? how + "\n" : "") + "HEIGHT " + height
+        if (info.scored && summary.height > height) out += "\nreached " + summary.height + ", the rest wasn't proven in time"
         if (summary.bestCombo > 0) out += "\nbest combo x" + summary.bestCombo
         if (summary.landings > 0) out += "\nλ landings proven " + summary.landings
-        if (summary.pending > 0) out += "\n" + summary.pending + " still proving"
+        if (summary.pending > 0) out += "\n" + summary.pending + (summary.pending === 1 ? " landing" : " landings") + " not proven"
         if (posted === "posted") out += "\nposted"
         else if (posted !== "" && posted !== "posting" && posted !== "skipped") out += "\nnot posted: " + posted
         else if (!info.claimable) out += "\noffline run, not for the board"
-        return out + "\nSpace / R again"
+        return out
     }
 
     function platformFill(kind) {
@@ -187,10 +221,10 @@ Item {
         else if (k === Qt.Key_Right || k === Qt.Key_D) held.right = down
         else if (down && (k === Qt.Key_Space || k === Qt.Key_Up || k === Qt.Key_W)) {
             if (screen === "start") start(true)
-            else if (screen === "over" && !askName) start()
+            else if (screen === "over" && !askName && !keepWin) start()
         } else if (down && k === Qt.Key_R) {
             if (screen === "play") stopping = true
-            else if (!askName) start()
+            else if (!askName && !keepWin) start()
         } else event.accepted = false
     }
 
@@ -218,6 +252,27 @@ Item {
                 if (!root.info || root.info.gameId !== id) return
                 if (r && r.ok && r.state) root.claimSt = r
             })
+        }
+    }
+
+    component CardButton: Rectangle {
+        id: button
+        property alias text: buttonLabel.text
+        signal clicked()
+        anchors.horizontalCenter: parent && !(parent instanceof Row) ? parent.horizontalCenter : undefined
+        width: buttonLabel.implicitWidth + 28
+        height: 36
+        radius: 18
+        color: "#f7fafb"
+        Text {
+            id: buttonLabel
+            anchors.centerIn: parent
+            color: "#1c2a2f"; font.bold: true; font.pixelSize: 14
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: button.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: button.clicked()
         }
     }
 
@@ -298,7 +353,7 @@ Item {
         onPressed: {
             if (root.askName) { nameField.forceActiveFocus(); return }
             root.forceActiveFocus()
-            if (root.screen === "start" || (root.screen === "over" && !root.askName)) root.start()
+            if (root.screen === "start") root.start(true)
         }
     }
 
@@ -349,6 +404,7 @@ Item {
             id: boardLabel
             anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 8
             text: root.boardText()
+            textFormat: Text.PlainText   // names come from other players
             color: "#dfe8eb"
             font.pixelSize: 12; font.family: "monospace"
             wrapMode: Text.Wrap
@@ -361,8 +417,9 @@ Item {
         Text {
             anchors.centerIn: parent
             text: root.screen === "start" || root.screen === "starting" ? "Space or click to climb"
-                : root.endless ? "← → / A D    best height scores    R ends the climb"
-                : "← → / A D    landings " + (root.fr ? root.fr.landings : 0) + " / " + (root.info ? root.info.goal : "") + "    R gives up"
+                : root.screen === "over" ? (root.askName || root.keepWin || root.check.state !== "done" ? "" : "Space / R again")
+                : root.endless ? "← → / A D    " + (root.fr && root.fr.height > root.fr.score ? "at " + root.fr.height + ", counted once proven" : "best height scores") + "    R ends the climb"
+                : "← → / A D    " + root.climbLine() + "    R gives up"
             color: "#dfe8eb"; font.pixelSize: 13
         }
     }
@@ -406,67 +463,19 @@ Item {
                 font.pixelSize: 14
                 text: root.claimLine()
             }
-            Item {
-                width: parent.width
-                height: buttonRow.height
-                Row {
-                    id: buttonRow
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: claimBtn.visible && againBtn.visible ? 10 : 0
-                    Rectangle {
-                        id: claimBtn
-                        width: visible ? claimLabel.implicitWidth + 28 : 0
-                        height: visible ? 36 : 0
-                        radius: 18
-                        color: "#f7fafb"
-                        visible: root.screen === "over" && root.checkedWin && root.info && root.info.claimable
-                        Text {
-                            id: claimLabel
-                            anchors.centerIn: parent
-                            text: root.claimButtonText()
-                            color: "#1c2a2f"
-                            font.bold: true
-                            font.pixelSize: 14
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: !root.claimSt.state || root.claimSt.state === "" || root.claimSt.state === "failed"
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: root.claimMembership()
-                        }
-                    }
-                    Rectangle {
-                        id: againBtn
-                        width: visible ? 112 : 0
-                        height: visible ? 36 : 0
-                        radius: 18
-                        color: "#f7fafb"
-                        visible: root.screen === "start" || (root.screen === "over" && root.checked)
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.screen === "start" ? "Play" : "Again"
-                            color: "#1c2a2f"; font.bold: true; font.pixelSize: 15
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.screen === "start" ? root.start(true) : root.start()
-                        }
-                    }
-                }
+            CardButton {
+                visible: root.screen === "over" && root.checkedWin && !!root.info && root.info.claimable
+                text: root.claimButtonText()
+                enabled: !root.claimSt.state || root.claimSt.state === "failed"
+                onClicked: root.claimMembership()
             }
-            Text {
-                visible: root.screen === "start"
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                color: "#f7fafb"
-                font.pixelSize: 14
-                text: "Play for a membership"
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.start(false)
-                }
+            Row {
+                id: modes
+                visible: root.screen === "start" || (root.screen === "over" && root.check.state === "done")
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 10
+                CardButton { text: "Climb for the board"; onClicked: root.start(true) }
+                CardButton { text: "Play for a membership"; onClicked: root.start(false) }
             }
         }
     }

@@ -298,6 +298,8 @@ void Game::noteHeight() {
     const int64_t a = altitudePx();
     if (a > maxHeightU) maxHeightU = a;
     maxHeight = maxHeightU / (10 * kU);
+    const bool all = !p.endless || (int64_t)queueFloors_.size() < kMaxOwed;
+    counted = std::max(counted, all ? maxHeight : queueFloors_[kMaxOwed - 1]);
 }
 
 void Game::followPlayerUp() {
@@ -308,9 +310,9 @@ void Game::followPlayerUp() {
 }
 
 int64_t Game::floorRiseSpeed() const {
-    // The membership game has already done its proofs: hold the floor until the
-    // clock, so the win is the landings plus the wait, not a late-tower fall.
-    if (!p.endless && p.goalLandings > 0 && chunks_ >= p.goalLandings) return 0;
+    // The membership climb is done once its last landing is made: hold the floor for the
+    // proofs still due and the clock, so a slow computer doesn't make the climb harder.
+    if (!p.endless && p.goalLandings > 0 && chunks_ + (int64_t)queue_.size() >= p.goalLandings) return 0;
     const int64_t d = difficultyFromHeight(maxHeight);  // 0..100
     const int64_t t = std::min<int64_t>(100, std::max<int64_t>(0, (runFrames - 60 * 10) * 100 / (60 * 100)));
     // Open ~0.20–0.35, mid ~1.3–2.0, late cap ~3.7 (in px/tick)
@@ -422,10 +424,13 @@ bool Game::tryLand() {
             if (p.kind == kSpring && !code) code = 1;
             flashShout(code);
 
-            // Each landing queues a PoW chunk. A claim game stops at its goal, so the
-            // win carries exactly that many proofs.
-            if (this->p.endless || chunks_ + (int64_t)queue_.size() < this->p.goalLandings)
+            // A landing kProofFloors above the last one that asked queues a PoW chunk. A claim
+            // game stops at its goal, so the win carries exactly that many proofs.
+            if (floors() >= nextProof && (this->p.endless || chunks_ + (int64_t)queue_.size() < this->p.goalLandings)) {
+                nextProof = floors() + kProofFloors;
                 queue_.push_back({t_, stateHash32()});
+                queueFloors_.push_back(floors());
+            }
             return true;
         }
     }
@@ -442,10 +447,12 @@ std::string Game::step(int inputIn, const std::vector<int64_t>& digests) {
         if (c != chunks_ || queue_.empty())
             return "proof of landing " + std::to_string(c) + " out of order at tick " + std::to_string(t_);
         queue_.erase(queue_.begin());
+        queueFloors_.erase(queueFloors_.begin());
         chunks_++;
     }
 
     if (input & kStop) {
+        noteHeight();   // a proof that arrived with the stop still counts
         end("stopped");
         t_++;
         return "";
@@ -514,9 +521,10 @@ uint32_t Game::stateHash32() const {
         h = (h ^ (uint32_t)v) * 16777619u;
         h = (h ^ (uint32_t)((uint64_t)v >> 32)) * 16777619u;
     };
-    for (int64_t v : {t_, px, py, vx, vy, cam, startPy, maxHeightU, runFrames, iceFrames, combo, bestCombo,
+    for (int64_t v : {t_, px, py, vx, vy, cam, startPy, maxHeightU, counted, nextProof, runFrames, iceFrames, combo, bestCombo,
                       chunks_, (int64_t)queue_.size(), (int64_t)input, (int64_t)lastInput, shoutFrames, (int64_t)shoutCode})
         mix(v);
+    for (int64_t f : queueFloors_) mix(f);
     for (uint32_t s : rng.s) mix(s);
     for (const Platform& p : platforms) {
         mix(p.x); mix(p.y); mix(p.w); mix(p.kind); mix(p.baseX); mix(p.phase); mix(p.amp); mix(p.speed); mix(p.alive);
@@ -525,7 +533,7 @@ uint32_t Game::stateHash32() const {
 }
 
 json Game::summary() const {
-    return {{"score", score()}, {"floors", floors()}, {"landings", chunks_}, {"pending", pending()}, {"bestCombo", bestCombo}};
+    return {{"score", score()}, {"height", std::max<int64_t>(0, maxHeight)}, {"floors", floors()}, {"landings", chunks_}, {"pending", pending()}, {"bestCombo", bestCombo}};
 }
 
 gk::Spec spec() {
@@ -541,7 +549,7 @@ gk::Spec spec() {
         lim.tickHz = kTickHz;
         return std::make_unique<Game>(seedHex, p);
     };
-    // The board is the endless climb only: best height, however it ends. A claim game is a
+    // The board is the endless climb only: best proven height, however it ends. A claim game is a
     // membership, not a score.
     s.score = [](const gk::Game& gg, int64_t& out) {
         const Game& g = static_cast<const Game&>(gg);

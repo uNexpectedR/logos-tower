@@ -1,5 +1,6 @@
 #include "tower_host.h"
 #include "tower.h"
+#include <algorithm>
 
 using nlohmann::json;
 
@@ -79,6 +80,7 @@ std::unique_ptr<gk::Host> makeHost(std::function<std::string()> dataDir, std::fu
             {"worldH", px(kH)}
         };
         out["score"] = g.score();
+        out["height"] = std::max<int64_t>(0, g.maxHeight);
         out["pending"] = g.pending();
         out["landings"] = g.chunks();
         out["why"] = g.why();
