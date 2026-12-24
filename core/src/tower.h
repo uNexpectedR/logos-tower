@@ -12,7 +12,7 @@
 
 namespace tower {
 
-constexpr int kRulesVersion = 2;
+constexpr int kRulesVersion = 3;
 constexpr int kTickHz = 60;
 constexpr int64_t kU = 256;                 // one px, as a position
 constexpr int64_t kW = 720 * kU;
@@ -44,7 +44,7 @@ constexpr int kInputMax = 7;
 
 // Floors drawn on the tower as you pass them: 10 and 50, then every 100 from 100 up.
 // A membership is a separate game: a fixed number of proven landings, and it cannot end
-// before kClaimMinSeconds. The board is the endless climb; its score is the best height.
+// before kClaimMinSeconds. The board is the endless climb; its score is the best proven height.
 
 inline bool checkpointFloor(int64_t floor) {
     if (floor == 10 || floor == 50) return true;
@@ -53,10 +53,16 @@ inline bool checkpointFloor(int64_t floor) {
 
 enum Kind : int { kNormal = 0, kNarrow = 1, kSpring = 2, kIce = 3, kCrumb = 4, kMoving = 5 };
 
+// A landing asks for a proof only this many floors above the last one that asked, so bouncing in
+// place earns nothing.
+constexpr int64_t kProofFloors = 40;
+
 // A claim win: this many proven landings, and at least this long, then the game ends.
-// Twelve argon2 proofs plus two minutes is the same kind of cost as the other gamekit games.
 constexpr int64_t kClaimLandings = 12;
-constexpr int64_t kClaimMinSeconds = 120;
+constexpr int64_t kClaimMinSeconds = 60;
+
+// The board counts height up to this many landings past the last proven one.
+constexpr int64_t kMaxOwed = 3;
 
 struct Params {
     bool endless = false;   // the board: no landing goal, any ending can score
@@ -93,7 +99,7 @@ public:
 
     int64_t altitudePx() const;          // climbed distance in kU
     int64_t floors() const { return altitudePx() / (10 * kU); }
-    int64_t score() const { return maxHeight < 0 ? 0 : maxHeight; }  // best floors, never the fall
+    int64_t score() const { return counted < 0 ? 0 : counted; }  // best floors that count, never the fall
     int64_t pending() const { return (int64_t)queue_.size(); }  // landings still proving
     int64_t platformFloor(const Platform& plat) const;
 
@@ -102,6 +108,8 @@ public:
     int64_t px = 0, py = 0, vx = 0, vy = 0;
     int64_t cam = 0, startPy = 0, maxHeight = 0;  // maxHeight in floor units * kU/10 stored as floors* kU? see noteHeight
     int64_t maxHeightU = 0;  // max altitude in kU
+    int64_t counted = 0;     // the part of maxHeight the score takes: in the endless climb, see kMaxOwed
+    int64_t nextProof = 1;   // the floor a landing must reach to ask for the next proof
     int64_t runFrames = 0, iceFrames = 0, combo = 0, bestCombo = 0;
     int64_t shoutFrames = 0;
     int shoutCode = 0;  // 0 none, else enum for view
@@ -114,6 +122,7 @@ private:
     bool over_ = false, won_ = false;
     std::string why_;
     std::vector<gk::Queued> queue_;
+    std::vector<int64_t> queueFloors_;   // the floor each queued landing was made at
 
     int64_t rnd(int64_t n) { return rng.below(n); }
     bool chance(int64_t percent) { return rng.below(100) < percent; }

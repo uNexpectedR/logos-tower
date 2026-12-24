@@ -37,6 +37,50 @@ static void bestHeight() {
     CHECK(!g.won(), "an endless stop is not a claim win");
 }
 
+static std::string seedOf(int k) {
+    unsigned char h[32];
+    char s[65];
+    crypto_generichash(h, 32, (const unsigned char*)&k, sizeof k, nullptr, 0);
+    sodium_bin2hex(s, sizeof s, h, 32);
+    return s;
+}
+
+// A membership climb needs a player: without a key, with one held, or with keys swapped by a
+// clock, no tower is won, however fast the proofs are.
+static void noFreeWin() {
+    int won = 0;
+    for (int who = 0; who < 5; who++)
+        for (int i = 0; i < 100; i++) {
+            Game g(seedOf(i), Params());
+            while (!g.over()) {
+                std::vector<int64_t> d;
+                if (!g.queue().empty()) d.push_back(g.chunks());
+                const int in = who == 0 ? 0 : who == 1 ? kLeft : who == 2 ? kRight : (g.tick() / (who == 3 ? 30 : 60)) % 2 ? kLeft : kRight;
+                if (!g.step(in, d).empty()) { CHECK(false, "a step failed"); return; }
+            }
+            won += g.won();
+        }
+    CHECK(won == 0, "%d of 500 membership games won without a player", won);
+}
+
+// The board: height past kMaxOwed unproven landings waits for its proofs.
+static void unprovenHeight() {
+    for (int i = 0; i < 4; i++) {
+        Game g(seedOf(i), Params::endlessDefaults());
+        int in = 0;
+        while (!g.over() && g.tick() < 60 * kTickHz) {
+            if (g.tick() % kBotEvery == 0) in = bot(g);
+            g.step(in, {});
+        }
+        CHECK(g.over() || g.maxHeight > 400, "the bot only reached %lld", (long long)g.maxHeight);
+        CHECK(g.score() < (kMaxOwed + 1) * (kProofFloors + 30), "%lld floors counted without a proof", (long long)g.score());
+        if (g.over() || g.pending() <= kMaxOwed) continue;
+        const int64_t before = g.score();
+        g.step(in, {0});
+        CHECK(g.score() > before && g.score() <= g.maxHeight, "a proof didn't count: %lld then %lld", (long long)before, (long long)g.score());
+    }
+}
+
 static void smokeHost() {
     auto h = makeHost();
     json board = json::parse(h->newGame("{\"practice\":true,\"scored\":true}"));
@@ -70,6 +114,8 @@ int main(int argc, char** argv) {
     const gk::Spec sp = spec();
     rulesLanding();
     bestHeight();
+    noFreeWin();
+    unprovenHeight();
     smokeHost();
     gk::test::report(sp, o, std::max(2, o.games / 3), "claim");
     fails += gk::test::run(sp, o);
