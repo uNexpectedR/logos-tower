@@ -40,7 +40,7 @@ Floors 10 and 50, then every 100th floor, are marked on the platform.
 
 ## How it is built
 
-The game is on [gamekit](https://github.com/vpavlin/gamekit), the Logos game SDK — same shape as [Logos Ski](https://github.com/uNexpectedR/logos-ski).
+The game is on [gamekit](https://github.com/vpavlin/gamekit), the Logos game SDK.
 
 - `core/` — the rules (`src/tower.cpp`), the module, and `gk/` (vendored SDK)
 - `qml/` — the view: draws what the core sends, and steers
